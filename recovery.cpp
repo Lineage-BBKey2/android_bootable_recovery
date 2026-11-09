@@ -138,6 +138,8 @@ static void FinishRecovery(RecoveryUI* ui) {
     LOG(INFO) << "Saving locale \"" << locale << "\"";
     if (ensure_path_mounted(LOCALE_FILE) != 0) {
       LOG(ERROR) << "Failed to mount " << LOCALE_FILE;
+    } else if (EnsureCacheRecoveryDirectory() != 0) {
+      PLOG(ERROR) << "Failed to create the recovery directory for " << LOCALE_FILE;
     } else if (!android::base::WriteStringToFile(locale, LOCALE_FILE)) {
       PLOG(ERROR) << "Failed to save locale to " << LOCALE_FILE;
     }

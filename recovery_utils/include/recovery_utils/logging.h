@@ -38,6 +38,10 @@ struct saved_log_file {
 
 void SetLoggingSehandle(selabel_handle* handle);
 
+// Create /cache/recovery if needed, using recovery's file-context handle.
+// Existing directories keep their ownership, mode and label. Returns 0 or -1 with errno set.
+int EnsureCacheRecoveryDirectory();
+
 ssize_t logbasename(log_id_t id, char prio, const char* filename, const char* buf, size_t len,
                     void* arg);
 

@@ -56,6 +56,11 @@ void SetLoggingSehandle(selabel_handle* handle) {
   logging_sehandle = handle;
 }
 
+int EnsureCacheRecoveryDirectory() {
+  // Match the directory mode used by Android init; recovery runs as root.
+  return mkdir_recursively(CACHE_LOG_DIR, 0770, false, logging_sehandle);
+}
+
 // fopen(3)'s the given file, by mounting volumes and making parent dirs as necessary. Returns the
 // file pointer, or nullptr on error.
 static FILE* fopen_path(const std::string& path, const char* mode, const selabel_handle* sehandle) {
