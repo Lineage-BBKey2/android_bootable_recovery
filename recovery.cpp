@@ -16,6 +16,8 @@
 
 #include "recovery.h"
 
+#include <sys/wait.h>
+
 #include <errno.h>
 #include <getopt.h>
 #include <linux/input.h>
@@ -430,6 +432,37 @@ static void WriteUpdateInProgress() {
   }
 }
 
+static void ClearBlackBerryRecoveryRequest() {
+  constexpr char kHelper[] = "/system/bin/blackberry_recovery_bcb_clear";
+  if (access(kHelper, F_OK) != 0) {
+    if (errno != ENOENT) {
+      PLOG(ERROR) << "BlackBerry BCB: helper is inaccessible";
+    }
+    return;
+  }
+
+  const pid_t child = fork();
+  if (child < 0) {
+    PLOG(ERROR) << "BlackBerry BCB: could not start helper";
+    return;
+  }
+  if (child == 0) {
+    execl(kHelper, kHelper, static_cast<char*>(nullptr));
+    _exit(127);
+  }
+
+  int status;
+  if (TEMP_FAILURE_RETRY(waitpid(child, &status, 0)) < 0) {
+    PLOG(ERROR) << "BlackBerry BCB: could not wait for helper";
+  } else if (WIFEXITED(status)) {
+    if (WEXITSTATUS(status) != 0) {
+      LOG(ERROR) << "BlackBerry BCB: helper exited with status " << WEXITSTATUS(status);
+    }
+  } else {
+    LOG(ERROR) << "BlackBerry BCB: helper terminated abnormally";
+  }
+}
+
 static bool AskToReboot(Device* device, Device::BuiltinAction chosen_action) {
   bool is_non_ab = android::base::GetProperty("ro.boot.slot_suffix", "").empty();
   bool is_virtual_ab = android::base::GetBoolProperty("ro.virtual_ab.enabled", false);
@@ -539,18 +572,14 @@ change_menu:
 
       case Device::REBOOT:
       case Device::SHUTDOWN:
-        if (!ui->IsTextVisible()) {
-          return chosen_action;
+        if (ui->IsTextVisible() && update_in_progress && !AskToReboot(device, chosen_action)) {
+          break;
         }
-        // okay to reboot; no need to ask.
-        if (!update_in_progress) {
-          return chosen_action;
+        if (chosen_action == Device::REBOOT &&
+            chosen_item != static_cast<size_t>(RecoveryUI::KeyError::TIMED_OUT)) {
+          ClearBlackBerryRecoveryRequest();
         }
-        // An update might have been failed. Ask if user really wants to reboot.
-        if (AskToReboot(device, chosen_action)) {
-          return chosen_action;
-        }
-        break;
+        return chosen_action;
 
       case Device::WIPE_DATA:
         save_current_log = true;
